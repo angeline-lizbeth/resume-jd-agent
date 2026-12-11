@@ -1,0 +1,26 @@
+
+# LLM and orchestration
+langchain
+langchain-core
+langchain-community
+langchain-ollama
+langgraph
+
+# MCP
+langchain-mcp-adapters
+fastmcp
+
+# Observability
+langfuse
+
+# Application interface
+streamlit
+
+# Data validation and processing
+pydantic
+pandas
+python-dotenv
+
+# Resume document processing
+pypdf
+python-docx
