@@ -1,0 +1,37 @@
+
+JOB ID: JD_001
+JOB TITLE: Junior Python Developer
+
+JOB SUMMARY:
+We are looking for a Junior Python Developer to join
+our software development team.
+
+REQUIRED TECHNICAL SKILLS:
+- Python
+- SQL
+- MySQL
+- Django
+- REST API
+- Git
+- Docker
+- AWS
+- Unit Testing
+
+PREFERRED SKILLS:
+- Flask
+- Pandas
+- NumPy
+
+RESPONSIBILITIES:
+- Develop backend applications using Python.
+- Design and maintain REST APIs.
+- Work with relational databases.
+- Write and maintain unit tests.
+- Collaborate using Git.
+- Deploy applications using cloud platforms.
+
+EDUCATION:
+Bachelor's degree in Computer Science or related field.
+
+EXPERIENCE:
+0-2 years.

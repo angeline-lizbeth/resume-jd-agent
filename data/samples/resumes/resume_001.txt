@@ -1,0 +1,44 @@
+
+CANDIDATE ID: CANDIDATE_001
+ROLE: Junior Python Developer
+
+PROFESSIONAL SUMMARY:
+Computer Science graduate with knowledge of Python
+programming, backend development, database management,
+and basic machine learning.
+
+TECHNICAL SKILLS:
+- Python
+- Java
+- SQL
+- MySQL
+- Flask
+- REST API
+- Git
+- HTML
+- CSS
+- Pandas
+- NumPy
+- Machine Learning
+
+EDUCATION:
+Bachelor of Technology in Computer Science
+Graduation Year: 2026
+
+PROJECTS:
+
+1. Student Management System
+Developed a student management application using Python,
+Flask and MySQL. Implemented CRUD operations and REST APIs.
+
+2. Customer Data Analysis
+Used Python, Pandas and NumPy to clean and analyze
+customer datasets and generate visualizations.
+
+INTERNSHIP:
+Python Development Intern
+Worked on Python scripts, database queries and API testing.
+
+CERTIFICATIONS:
+- Python Programming
+- SQL Fundamentals

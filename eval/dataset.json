@@ -1,0 +1,33 @@
+
+[
+  {
+    "case_id": "TEST_001",
+    "resume_id": "resume_001",
+    "jd_id": "jd_001",
+    "expected_required_skills": [
+      "Python",
+      "SQL",
+      "MySQL",
+      "Django",
+      "REST API",
+      "Git",
+      "Docker",
+      "AWS",
+      "Unit Testing"
+    ],
+    "expected_matched_skills": [
+      "Python",
+      "SQL",
+      "MySQL",
+      "REST API",
+      "Git"
+    ],
+    "expected_missing_skills": [
+      "Django",
+      "Docker",
+      "AWS",
+      "Unit Testing"
+    ],
+    "expected_match_percentage": 55.56
+  }
+]
