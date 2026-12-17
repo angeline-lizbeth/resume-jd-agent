@@ -1,0 +1,75 @@
+
+[
+  {
+    "case_id": "JD_001",
+    "description": "Junior Python Developer sample",
+    "resume_skills": [
+      "Python",
+      "Java",
+      "SQL",
+      "MySQL",
+      "Flask",
+      "REST API",
+      "Git",
+      "HTML",
+      "CSS",
+      "Pandas",
+      "NumPy",
+      "Machine Learning"
+    ],
+    "required_skills": [
+      "Python",
+      "SQL",
+      "MySQL",
+      "Django",
+      "REST API",
+      "Git",
+      "Docker",
+      "AWS",
+      "Unit Testing"
+    ],
+    "preferred_skills": [
+      "Flask",
+      "Pandas",
+      "NumPy"
+    ],
+    "expected_match_percentage": 55.56
+  },
+  {
+    "case_id": "JD_002",
+    "description": "Candidate with all required skills",
+    "resume_skills": [
+      "Python",
+      "SQL",
+      "Django",
+      "REST API",
+      "Git"
+    ],
+    "required_skills": [
+      "Python",
+      "SQL",
+      "Django",
+      "REST API",
+      "Git"
+    ],
+    "preferred_skills": [],
+    "expected_match_percentage": 100.0
+  },
+  {
+    "case_id": "JD_003",
+    "description": "Candidate with no matching required skills",
+    "resume_skills": [
+      "Java",
+      "HTML",
+      "CSS"
+    ],
+    "required_skills": [
+      "Python",
+      "SQL",
+      "Django",
+      "Docker"
+    ],
+    "preferred_skills": [],
+    "expected_match_percentage": 0.0
+  }
+]
