@@ -21,7 +21,7 @@ JD_DIR = PROJECT_ROOT / "data" / "samples" / "job_descriptions"
 
 def create_mcp_client():
     """
-    Configure connections to both MCP servers:
+    Connect to:
     1. Custom Python FastMCP server
     2. Official Filesystem MCP server
     """
@@ -36,7 +36,6 @@ def create_mcp_client():
                     "src.agent.mcp_server",
                 ],
             },
-
             "filesystem": {
                 "transport": "stdio",
                 "command": "cmd",
@@ -67,21 +66,19 @@ AGENT_TOOL_NAMES = [
 
 async def get_resume_agent_tools():
     """
-    Discover tools from both MCP servers
-    and return only the four tools required by the agent.
+    Discover MCP tools and return only the four
+    tools selected for the resume preparation agent.
     """
 
     client = create_mcp_client()
 
-    # Discover all available MCP tools
     discovered_tools = await client.get_tools()
 
-    # Create a dictionary for easy tool lookup
     tools_by_name = {
-        tool.name: tool for tool in discovered_tools
+        tool.name: tool
+        for tool in discovered_tools
     }
 
-    # Check whether all required tools are available
     missing_tools = [
         name
         for name in AGENT_TOOL_NAMES
@@ -93,10 +90,29 @@ async def get_resume_agent_tools():
             f"Required MCP tools not found: {missing_tools}"
         )
 
-    # Select only the four required tools
-    selected_tools = [
+    return [
         tools_by_name[name]
         for name in AGENT_TOOL_NAMES
     ]
 
-    return selected_tools
+
+# --------------------------------------------------
+# Convenient access to the two custom MCP tools
+# --------------------------------------------------
+
+async def get_custom_mcp_tools():
+    """
+    Return the two custom MCP tools used by the graph.
+    """
+
+    tools = await get_resume_agent_tools()
+
+    tools_by_name = {
+        tool.name: tool
+        for tool in tools
+    }
+
+    return (
+        tools_by_name["compute_skill_overlap"],
+        tools_by_name["save_prep_sheet"],
+    )

@@ -1,4 +1,5 @@
 
+import asyncio
 from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
@@ -10,8 +11,9 @@ from src.skill_extractor import (
     extract_resume_skills,
     extract_jd_skills,
 )
-from src.skill_matcher import calculate_skill_gap
 from src.question_generator import generate_interview_questions
+
+from src.agent.mcp_client import get_custom_mcp_tools
 
 from src.observability import (
     create_langfuse_handler,
@@ -44,13 +46,14 @@ class ResumeAgentState(TypedDict, total=False):
     missing_preferred_skills: list[str]
 
     interview_questions: list
+    prep_sheet_path: str
 
 
 # --------------------------------------------------
 # 2. Node 1: Extract skills
 # --------------------------------------------------
 
-def extract_skills_node(state: ResumeAgentState) -> dict:
+async def extract_skills_node(state: ResumeAgentState) -> dict:
 
     resume_text = extract_text(state["resume_path"])
     jd_text = extract_text(state["jd_path"])
@@ -78,10 +81,10 @@ def extract_skills_node(state: ResumeAgentState) -> dict:
 
 
 # --------------------------------------------------
-# 3. Node 2: Calculate skill gap
+# 3. Node 2: Calculate skill gap using MCP
 # --------------------------------------------------
 
-def score_gap_node(state: ResumeAgentState) -> dict:
+async def score_gap_node(state: ResumeAgentState) -> dict:
 
     with start_stage(
         "score_gap",
@@ -92,10 +95,16 @@ def score_gap_node(state: ResumeAgentState) -> dict:
         },
     ) as span:
 
-        result = calculate_skill_gap(
-            resume_skills=state["resume_skills"],
-            required_skills=state["required_skills"],
-            preferred_skills=state["preferred_skills"],
+        # Discover the custom MCP tools.
+        compute_tool, _ = await get_custom_mcp_tools()
+
+        # Execute deterministic skill matching through MCP.
+        result = await compute_tool.ainvoke(
+            {
+                "resume_skills": state["resume_skills"],
+                "required_skills": state["required_skills"],
+                "preferred_skills": state["preferred_skills"],
+            }
         )
 
         span.update(output=result)
@@ -104,10 +113,12 @@ def score_gap_node(state: ResumeAgentState) -> dict:
 
 
 # --------------------------------------------------
-# 4. Node 3: Generate interview questions
+# 4. Node 3: Generate questions and save using MCP
 # --------------------------------------------------
 
-def generate_questions_node(state: ResumeAgentState) -> dict:
+async def generate_questions_node(
+    state: ResumeAgentState,
+) -> dict:
 
     with start_stage(
         "generate_questions",
@@ -121,6 +132,7 @@ def generate_questions_node(state: ResumeAgentState) -> dict:
         },
     ) as span:
 
+        # Generate interview questions.
         result = generate_interview_questions(
             job_title=state["job_title"],
             matched_skills=state["matched_skills"],
@@ -130,13 +142,56 @@ def generate_questions_node(state: ResumeAgentState) -> dict:
             ),
         )
 
+        questions = result.questions
+
+        # Convert Pydantic question objects into dictionaries.
+        question_data = [
+            question.model_dump()
+            for question in questions
+        ]
+
+        # Prepare the complete skill analysis.
+        analysis_result = {
+            "total_required_skills": state["total_required_skills"],
+            "matched_skill_count": state["matched_skill_count"],
+            "matched_skills": state["matched_skills"],
+            "missing_skills": state["missing_skills"],
+            "match_percentage": state["match_percentage"],
+            "matched_preferred_skills": state[
+                "matched_preferred_skills"
+            ],
+            "missing_preferred_skills": state[
+                "missing_preferred_skills"
+            ],
+        }
+
+        # Discover the save_prep_sheet MCP tool.
+        _, save_tool = await get_custom_mcp_tools()
+
+        # Use the resume filename as the candidate ID.
+        candidate_id = Path(
+            state["resume_path"]
+        ).stem
+
+        # Save the analysis and interview questions through MCP.
+        save_result = await save_tool.ainvoke(
+            {
+                "candidate_id": candidate_id,
+                "job_title": state["job_title"],
+                "analysis_result": analysis_result,
+                "interview_questions": question_data,
+            }
+        )
+
         output = {
-            "interview_questions": result.questions,
+            "interview_questions": questions,
+            "prep_sheet_path": save_result,
         }
 
         span.update(
             output={
-                "generated_question_count": len(result.questions)
+                "generated_question_count": len(questions),
+                "prep_sheet_saved": str(save_result),
             }
         )
 
@@ -183,21 +238,23 @@ def run_resume_agent(
         "number_of_questions": number_of_questions,
     }
 
-    # Generate a unique session ID for this run.
+    # Generate a unique session ID.
     session_id = str(uuid4())
 
-    # Create the Langfuse callback handler.
+    # Create Langfuse callback handler.
     langfuse_handler = create_langfuse_handler()
 
-    # Attach trace attributes and invoke the graph.
+    # Attach trace attributes and execute the async graph.
     with trace_run(session_id, job_title):
 
-        result = agent.invoke(
-            initial_state,
-            config={
-                "recursion_limit": 6,
-                "callbacks": [langfuse_handler],
-            },
+        result = asyncio.run(
+            agent.ainvoke(
+                initial_state,
+                config={
+                    "recursion_limit": 6,
+                    "callbacks": [langfuse_handler],
+                },
+            )
         )
 
     print(f"Langfuse session ID: {session_id}")
