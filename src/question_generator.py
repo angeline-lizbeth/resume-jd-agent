@@ -4,6 +4,8 @@ import re
 import urllib.request
 import urllib.error
 
+from langfuse import get_client
+
 from src.schemas import InterviewPrep
 
 
@@ -19,8 +21,8 @@ def generate_interview_questions(
     number_of_questions: int = 5,
 ) -> InterviewPrep:
     """
-    Generate targeted interview questions using the local
-    Qwen3 model through the Ollama API.
+    Generate targeted interview questions using Qwen3
+    through Ollama, with Langfuse generation tracking.
     """
 
     # 1. Validate inputs
@@ -112,20 +114,62 @@ Return exactly {number_of_questions} questions.
         method="POST",
     )
 
-    # 5. Call Ollama
-    try:
-        with urllib.request.urlopen(
-            request,
-            timeout=600
-        ) as response:
-            api_response = json.loads(
-                response.read().decode("utf-8")
-            )
+    # 5. Call Ollama and record the generation in Langfuse
+    client = get_client()
 
-    except urllib.error.URLError as error:
-        raise RuntimeError(
-            f"Could not connect to Ollama: {error}"
-        ) from error
+    with client.start_as_current_observation(
+        name="qwen-interview-question-generation",
+        as_type="generation",
+        model=MODEL_NAME,
+        input={
+            "job_title": job_title,
+            "matched_skills": matched_skills,
+            "missing_skills": missing_skills,
+            "requested_question_count": number_of_questions,
+        },
+        model_parameters={
+            "temperature": 0.2,
+            "num_ctx": 8192,
+            "num_predict": 1200,
+        },
+    ) as generation:
+
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=600
+            ) as response:
+                api_response = json.loads(
+                    response.read().decode("utf-8")
+                )
+
+        except urllib.error.URLError as error:
+            generation.update(
+                level="ERROR",
+                status_message=str(error),
+            )
+            raise RuntimeError(
+                f"Could not connect to Ollama: {error}"
+            ) from error
+
+        # Capture actual Ollama token usage
+        input_tokens = api_response.get("prompt_eval_count", 0)
+        output_tokens = api_response.get("eval_count", 0)
+        total_duration_ns = api_response.get("total_duration", 0)
+
+        generation.update(
+            usage_details={
+                "input": input_tokens,
+                "output": output_tokens,
+                "total": input_tokens + output_tokens,
+            },
+            metadata={
+                "total_duration_ms": round(
+                    total_duration_ns / 1_000_000, 2
+                ),
+                "ollama_total_duration_ns": total_duration_ns,
+            },
+        )
 
     # 6. Extract the generated response
     response_text = (
@@ -176,7 +220,6 @@ Return exactly {number_of_questions} questions.
                 f"Unexpected skill generated: {question.skill}"
             )
 
-        # Replace generated skill with the original input name.
         question.skill = skill_lookup[normalized_skill]
 
     # 11. Reject placeholder content
