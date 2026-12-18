@@ -26,3 +26,5 @@ eval/results/
 
 # Temporary files
 *.tmp
+
+data/processed/

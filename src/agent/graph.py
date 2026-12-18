@@ -1,5 +1,7 @@
 
 import asyncio
+import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
@@ -13,7 +15,6 @@ from src.skill_extractor import (
 )
 from src.question_generator import generate_interview_questions
 from src.semantic_matcher import compare_skill_semantics
-
 from src.agent.mcp_client import get_custom_mcp_tools
 
 from src.observability import (
@@ -53,10 +54,109 @@ class ResumeAgentState(TypedDict, total=False):
 
 
 # --------------------------------------------------
-# 2. Node 1: Extract skills
+# 2. Helper: Normalize MCP tool responses
 # --------------------------------------------------
 
-async def extract_skills_node(state: ResumeAgentState) -> dict:
+def normalize_mcp_result(value) -> dict:
+    """
+    Convert MCP tool responses into a Python dictionary.
+
+    MCP responses can arrive as dictionaries or as lists
+    containing text blocks with JSON data.
+    """
+
+    if isinstance(value, Mapping):
+        # Some MCP responses wrap content inside a dictionary.
+        if "content" in value:
+            return normalize_mcp_result(value["content"])
+
+        return dict(value)
+
+    if isinstance(value, list):
+
+        for item in value:
+
+            if isinstance(item, Mapping):
+
+                if "text" in item:
+                    return normalize_mcp_result(item["text"])
+
+                if "content" in item:
+                    return normalize_mcp_result(item["content"])
+
+                # Direct dictionary inside the list.
+                return dict(item)
+
+            if isinstance(item, str):
+                try:
+                    return normalize_mcp_result(item)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    continue
+
+        raise TypeError(
+            "MCP returned a list, but no dictionary or valid JSON "
+            "skill analysis could be extracted."
+        )
+
+    if isinstance(value, str):
+
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise TypeError(
+                f"MCP returned text instead of valid JSON: {value}"
+            ) from exc
+
+        return normalize_mcp_result(parsed)
+
+    raise TypeError(
+        f"Unexpected MCP response type: {type(value).__name__}"
+    )
+
+
+def normalize_mcp_save_result(value) -> str:
+    """
+    Convert the save_prep_sheet MCP response into readable text.
+    """
+
+    if isinstance(value, str):
+        return value
+
+    if isinstance(value, Mapping):
+
+        if "content" in value:
+            return normalize_mcp_save_result(value["content"])
+
+        if "text" in value:
+            return str(value["text"])
+
+        return json.dumps(dict(value), ensure_ascii=False)
+
+    if isinstance(value, list):
+
+        text_parts = []
+
+        for item in value:
+
+            if isinstance(item, Mapping) and "text" in item:
+                text_parts.append(str(item["text"]))
+
+            elif isinstance(item, str):
+                text_parts.append(item)
+
+        if text_parts:
+            return "\n".join(text_parts)
+
+    return str(value)
+
+
+# --------------------------------------------------
+# 3. Node 1: Extract skills
+# --------------------------------------------------
+
+async def extract_skills_node(
+    state: ResumeAgentState,
+) -> dict:
 
     resume_text = extract_text(state["resume_path"])
     jd_text = extract_text(state["jd_path"])
@@ -84,10 +184,12 @@ async def extract_skills_node(state: ResumeAgentState) -> dict:
 
 
 # --------------------------------------------------
-# 3. Node 2: Calculate skill gap and semantic similarity
+# 4. Node 2: Calculate skill gap and semantic similarity
 # --------------------------------------------------
 
-async def score_gap_node(state: ResumeAgentState) -> dict:
+async def score_gap_node(
+    state: ResumeAgentState,
+) -> dict:
 
     with start_stage(
         "score_gap",
@@ -102,7 +204,7 @@ async def score_gap_node(state: ResumeAgentState) -> dict:
         compute_tool, _ = await get_custom_mcp_tools()
 
         # Calculate exact skill matches using MCP.
-        result = await compute_tool.ainvoke(
+        raw_result = await compute_tool.ainvoke(
             {
                 "resume_skills": state["resume_skills"],
                 "required_skills": state["required_skills"],
@@ -110,15 +212,37 @@ async def score_gap_node(state: ResumeAgentState) -> dict:
             }
         )
 
+        # Normalize MCP response into a dictionary.
+        skill_result = normalize_mcp_result(raw_result)
+
+        # Verify that the expected analysis fields exist.
+        required_fields = {
+            "total_required_skills",
+            "matched_skill_count",
+            "matched_skills",
+            "missing_skills",
+            "match_percentage",
+            "matched_preferred_skills",
+            "missing_preferred_skills",
+        }
+
+        missing_fields = required_fields - skill_result.keys()
+
+        if missing_fields:
+            raise ValueError(
+                f"MCP skill analysis is missing fields: "
+                f"{sorted(missing_fields)}"
+            )
+
         # Calculate semantic similarity using local Ollama embeddings.
         semantic_matches = compare_skill_semantics(
             resume_skills=state["resume_skills"],
             job_skills=state["required_skills"],
         )
 
-        # Keep semantic results separate from exact skill matches.
+        # Combine deterministic and semantic results.
         output = {
-            **result,
+            **skill_result,
             "semantic_matches": semantic_matches,
         }
 
@@ -128,7 +252,7 @@ async def score_gap_node(state: ResumeAgentState) -> dict:
 
 
 # --------------------------------------------------
-# 4. Node 3: Generate questions and save using MCP
+# 5. Node 3: Generate questions and save using MCP
 # --------------------------------------------------
 
 async def generate_questions_node(
@@ -192,7 +316,7 @@ async def generate_questions_node(
         ).stem
 
         # Save analysis and interview questions through MCP.
-        save_result = await save_tool.ainvoke(
+        raw_save_result = await save_tool.ainvoke(
             {
                 "candidate_id": candidate_id,
                 "job_title": state["job_title"],
@@ -200,6 +324,8 @@ async def generate_questions_node(
                 "interview_questions": question_data,
             }
         )
+
+        save_result = normalize_mcp_save_result(raw_save_result)
 
         output = {
             "interview_questions": questions,
@@ -209,7 +335,7 @@ async def generate_questions_node(
         span.update(
             output={
                 "generated_question_count": len(questions),
-                "prep_sheet_saved": str(save_result),
+                "prep_sheet_saved": save_result,
                 "semantic_match_count": len(
                     state.get("semantic_matches", [])
                 ),
@@ -220,7 +346,7 @@ async def generate_questions_node(
 
 
 # --------------------------------------------------
-# 5. Build the LangGraph workflow
+# 6. Build the LangGraph workflow
 # --------------------------------------------------
 
 def build_resume_agent():
@@ -240,7 +366,7 @@ def build_resume_agent():
 
 
 # --------------------------------------------------
-# 6. Run the complete agent with Langfuse
+# 7. Run the complete agent with Langfuse
 # --------------------------------------------------
 
 def run_resume_agent(
