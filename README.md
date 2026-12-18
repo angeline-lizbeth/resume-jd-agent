@@ -165,7 +165,7 @@ Make sure Ollama is running before starting the application.
 Clone the repository:
 
 ```powershell
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/angeline-lizbeth/resume-jd-agent.git
 cd angeline-agent-capstone
 ```
 
