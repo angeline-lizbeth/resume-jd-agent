@@ -287,3 +287,4 @@ docs/langfuse_traces/
 **Project demonstration video:** Add the recorded demo link here.
 
 The demonstration should cover resume upload, job description analysis, skill gap calculation, interview question generation, MCP integration, and Langfuse tracing.
+
