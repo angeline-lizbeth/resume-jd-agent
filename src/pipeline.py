@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from src.document_parser import extract_text
@@ -6,6 +7,7 @@ from src.skill_extractor import (
     extract_jd_skills,
 )
 from src.skill_matcher import calculate_skill_gap
+from src.semantic_matcher import compare_skill_semantics
 
 
 def analyze_resume(
@@ -13,7 +15,13 @@ def analyze_resume(
     jd_path: str | Path,
 ) -> dict:
     """
-    Run the complete resume versus job description analysis.
+    Run complete resume versus job description analysis.
+
+    Includes:
+    1. Document text extraction
+    2. LLM-based skill extraction
+    3. Deterministic skill-gap calculation
+    4. Semantic skill comparison using Ollama embeddings
     """
 
     # Step 1: Extract document text
@@ -31,10 +39,17 @@ def analyze_resume(
         preferred_skills=jd_result.preferred_skills,
     )
 
-    # Step 4: Combine the results
+    # Step 4: Compare skills semantically using local embeddings
+    semantic_matches = compare_skill_semantics(
+        resume_skills=resume_result.skills,
+        job_skills=jd_result.required_skills,
+    )
+
+    # Step 5: Combine all results
     return {
         "resume_skills": resume_result.skills,
         "required_skills": jd_result.required_skills,
         "preferred_skills": jd_result.preferred_skills,
         **gap_result,
+        "semantic_matches": semantic_matches,
     }

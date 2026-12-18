@@ -12,6 +12,7 @@ from src.skill_extractor import (
     extract_jd_skills,
 )
 from src.question_generator import generate_interview_questions
+from src.semantic_matcher import compare_skill_semantics
 
 from src.agent.mcp_client import get_custom_mcp_tools
 
@@ -44,6 +45,8 @@ class ResumeAgentState(TypedDict, total=False):
 
     matched_preferred_skills: list[str]
     missing_preferred_skills: list[str]
+
+    semantic_matches: list[dict]
 
     interview_questions: list
     prep_sheet_path: str
@@ -81,7 +84,7 @@ async def extract_skills_node(state: ResumeAgentState) -> dict:
 
 
 # --------------------------------------------------
-# 3. Node 2: Calculate skill gap using MCP
+# 3. Node 2: Calculate skill gap and semantic similarity
 # --------------------------------------------------
 
 async def score_gap_node(state: ResumeAgentState) -> dict:
@@ -98,7 +101,7 @@ async def score_gap_node(state: ResumeAgentState) -> dict:
         # Discover the custom MCP tools.
         compute_tool, _ = await get_custom_mcp_tools()
 
-        # Execute deterministic skill matching through MCP.
+        # Calculate exact skill matches using MCP.
         result = await compute_tool.ainvoke(
             {
                 "resume_skills": state["resume_skills"],
@@ -107,9 +110,21 @@ async def score_gap_node(state: ResumeAgentState) -> dict:
             }
         )
 
-        span.update(output=result)
+        # Calculate semantic similarity using local Ollama embeddings.
+        semantic_matches = compare_skill_semantics(
+            resume_skills=state["resume_skills"],
+            job_skills=state["required_skills"],
+        )
 
-    return result
+        # Keep semantic results separate from exact skill matches.
+        output = {
+            **result,
+            "semantic_matches": semantic_matches,
+        }
+
+        span.update(output=output)
+
+    return output
 
 
 # --------------------------------------------------
@@ -163,6 +178,9 @@ async def generate_questions_node(
             "missing_preferred_skills": state[
                 "missing_preferred_skills"
             ],
+            "semantic_matches": state.get(
+                "semantic_matches", []
+            ),
         }
 
         # Discover the save_prep_sheet MCP tool.
@@ -173,7 +191,7 @@ async def generate_questions_node(
             state["resume_path"]
         ).stem
 
-        # Save the analysis and interview questions through MCP.
+        # Save analysis and interview questions through MCP.
         save_result = await save_tool.ainvoke(
             {
                 "candidate_id": candidate_id,
@@ -192,6 +210,9 @@ async def generate_questions_node(
             output={
                 "generated_question_count": len(questions),
                 "prep_sheet_saved": str(save_result),
+                "semantic_match_count": len(
+                    state.get("semantic_matches", [])
+                ),
             }
         )
 
